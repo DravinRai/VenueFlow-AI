@@ -1,14 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Clock, Map, Zap, Navigation, ArrowRight, MapPin, Send, X } from 'lucide-react';
+import { Clock, Map as MapIcon, Zap, Navigation, ArrowRight, MapPin, Send, X } from 'lucide-react';
+import { APIProvider, Map, AdvancedMarker } from '@vis.gl/react-google-maps';
 import clsx from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { GoogleGenAI } from '@google/genai';
 
 import { db } from './firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
+
+const darkMapStyles = [
+  { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] },
+  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
+  { featureType: "poi", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#263c3f" }] },
+  { featureType: "poi.park", elementType: "labels.text.fill", stylers: [{ color: "#6b9a76" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#38414e" }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#212a37" }] },
+  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#9ca5b3" }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#746855" }] },
+  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#1f2835" }] },
+  { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#f3d19c" }] },
+  { featureType: "transit", elementType: "geometry", stylers: [{ color: "#2f3948" }] },
+  { featureType: "transit.station", elementType: "labels.text.fill", stylers: [{ color: "#d59563" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#17263c" }] },
+  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#515c6d" }] },
+  { featureType: "water", elementType: "labels.text.stroke", stylers: [{ color: "#17263c" }] },
+];
 
 function Card({ className, children }) {
   return (
@@ -40,9 +63,9 @@ function useVenueData() {
   ]);
 
   const [heatmapData, setHeatmapData] = useState([
-    { id: 'zone_a', name: 'Gate A', density: 102, status: 'critical' },
-    { id: 'zone_d', name: 'Concession D', density: 45, status: 'normal' },
-    { id: 'zone_center', name: 'Center Field', density: 80, status: 'high' },
+    { id: 'zone_a', name: 'Gate A', density: 102, status: 'critical', lat: 40.7508, lng: -73.9936 },
+    { id: 'zone_d', name: 'Concession D', density: 45, status: 'normal', lat: 40.7502, lng: -73.9930 },
+    { id: 'zone_center', name: 'Center Field', density: 80, status: 'high', lat: 40.7505, lng: -73.9934 },
   ]);
 
   useEffect(() => {
@@ -75,7 +98,7 @@ function HeatmapCard({ heatmapData }) {
         <div className="flex justify-between items-start mb-4">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Map className="w-5 h-5 text-indigo-400" aria-hidden="true" />
+              <MapIcon className="w-5 h-5 text-indigo-400" aria-hidden="true" />
               Live Crowd Heatmap
             </h2>
             <p className="text-sm text-neutral-400 mt-0.5">Real-time stadium density</p>
@@ -91,61 +114,60 @@ function HeatmapCard({ heatmapData }) {
             role="region"
             aria-label="Interactive Google Stadium Map"
           >
-             {/* Google Maps Embed - Styled to look like a high-end overlay with invert/dark mode filters */}
-             <iframe 
-               src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1511.066491763784!2d-73.99432658428543!3d40.75051993437508!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x89c25a21fb011c85%3A0x33df10e4976faf8e!2sMadison%20Square%20Garden!5e0!3m2!1sen!2sus!4v1700000000000!5m2!1sen!2sus" 
-               className="absolute inset-0 w-full h-full border-0 pointer-events-auto" 
-               style={{ filter: 'invert(100%) hue-rotate(180deg) brightness(85%) contrast(120%)' }} 
-               allowFullScreen="" 
-               loading="lazy" 
-               referrerPolicy="no-referrer-when-downgrade"
-             ></iframe>
-             
-             {/* Dark Overlay for better contrast with our heatmap UI */}
-             <div className="absolute inset-0 bg-neutral-950/50 pointer-events-none mix-blend-multiply border border-white/5 rounded-xl"></div>
-             
-             {/* Hotzones */}
-             <motion.button 
-               aria-label={`View details for Gate A, Density ${gateA?.density}%`}
-               aria-expanded={activeZone === 'zone_a'}
-               onClick={() => setActiveZone(activeZone === 'zone_a' ? null : 'zone_a')}
-               animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.8, 0.5] }} 
-               transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-               className={`absolute top-4 left-6 w-16 h-16 rounded-full cursor-pointer hover:bg-white/20 transition-colors z-10 focus:outline-none focus:ring-2 focus:ring-white ${gateA?.status === 'critical' ? 'bg-rose-500/40 blur-xl' : gateA?.status === 'high' ? 'bg-amber-500/40 blur-xl' : 'bg-emerald-500/40 blur-xl'}`}
-             />
-             <motion.button 
-               aria-label={`View details for Concession D, Density ${concessionD?.density}%`}
-               aria-expanded={activeZone === 'zone_d'}
-               onClick={() => setActiveZone(activeZone === 'zone_d' ? null : 'zone_d')}
-               animate={{ scale: [1, 1.3, 1], opacity: [0.6, 0.9, 0.6] }} 
-               transition={{ repeat: Infinity, duration: 4, ease: "easeInOut", delay: 1 }}
-               className={`absolute bottom-8 right-8 w-20 h-20 rounded-full cursor-pointer hover:bg-white/20 transition-colors z-10 focus:outline-none focus:ring-2 focus:ring-white ${concessionD?.status === 'critical' ? 'bg-rose-500/40 blur-2xl' : concessionD?.status === 'high' ? 'bg-amber-500/40 blur-2xl' : 'bg-emerald-500/40 blur-2xl'}`}
-             />
-             <motion.button 
-               aria-label={`View details for Center Field, Density ${centerZone?.density}%`}
-               aria-expanded={activeZone === 'zone_center'}
-               onClick={() => setActiveZone(activeZone === 'zone_center' ? null : 'zone_center')}
-               animate={{ scale: [1, 1.1, 1], opacity: [0.4, 0.7, 0.4] }} 
-               transition={{ repeat: Infinity, duration: 2.5, ease: "easeInOut", delay: 0.5 }}
-               className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full cursor-pointer hover:bg-white/20 transition-colors z-10 focus:outline-none focus:ring-2 focus:ring-white ${centerZone?.status === 'critical' ? 'bg-rose-500/30 blur-xl' : centerZone?.status === 'high' ? 'bg-amber-500/30 blur-xl' : 'bg-emerald-500/30 blur-xl'}`}
-             />
-             
-             {/* Markers */}
-             <div className="absolute top-8 left-10 flex flex-col items-center z-10 w-28 pointer-events-none">
-               <div className="relative">
-                 <div className={`w-3 h-3 rounded-full absolute -top-1 -left-1 opacity-60 animate-ping ${gateA?.status === 'critical' ? 'bg-rose-500' : gateA?.status === 'high' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-                 <div className={`w-3 h-3 rounded-full relative ${gateA?.status === 'critical' ? 'bg-rose-500' : gateA?.status === 'high' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-               </div>
-               <span className={`text-[11px] mt-1.5 font-bold px-2 py-0.5 rounded shadow-sm text-center border backdrop-blur-md ${gateA?.status === 'critical' ? 'bg-rose-950/80 text-rose-300 border-rose-500/50' : gateA?.status === 'high' ? 'bg-amber-950/80 text-amber-300 border-amber-500/50' : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50'}`}>Gate A ({gateA?.density}%)</span>
+             <div className="absolute inset-0 w-full h-full pointer-events-auto">
+               <APIProvider apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "dummy_key"}>
+                 <Map
+                   defaultCenter={{ lat: 40.7505, lng: -73.9934 }}
+                   defaultZoom={17}
+                   gestureHandling={'greedy'}
+                   disableDefaultUI={true}
+                   styles={darkMapStyles}
+                   mapId="DEMO_MAP_ID"
+                 >
+                   {heatmapData.map((zone) => {
+                     if (!zone.lat || !zone.lng) return null;
+                     const isCritical = zone.status === 'critical';
+                     const isHigh = zone.status === 'high';
+                     
+                     const colorClass = isCritical ? 'bg-rose-500' : isHigh ? 'bg-amber-500' : 'bg-emerald-500';
+                     const bgClass = isCritical ? 'bg-rose-500/30' : isHigh ? 'bg-amber-500/30' : 'bg-emerald-500/30';
+                     const textClass = isCritical ? 'bg-rose-950/80 text-rose-300 border-rose-500/50' : isHigh ? 'bg-amber-950/80 text-amber-300 border-amber-500/50' : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50';
+
+                     return (
+                       <AdvancedMarker 
+                         key={zone.id} 
+                         position={{ lat: zone.lat, lng: zone.lng }}
+                         onClick={() => setActiveZone(activeZone === zone.id ? null : zone.id)}
+                       >
+                         <div className="relative flex flex-col items-center group cursor-pointer focus:outline-none">
+                           {/* Pulsing background circle for heatmap effect */}
+                           <div className="absolute -inset-10 flex items-center justify-center -z-10">
+                             <div className={cn("rounded-full blur-xl w-full h-full transition-all", bgClass)} />
+                           </div>
+                           
+                           {/* Marker dot */}
+                           <div className="relative z-10 w-4 h-4">
+                             <div className={cn("w-3 h-3 rounded-full absolute -top-1 -left-1 opacity-60 animate-ping", colorClass)}></div>
+                             <div className={cn("w-3 h-3 rounded-full relative", colorClass)}></div>
+                           </div>
+                           
+                           {/* Marker text */}
+                           <span className={cn(
+                             "text-[11px] mt-2 font-bold px-2 py-0.5 rounded shadow-sm text-center border backdrop-blur-md opacity-90 group-hover:opacity-100 transition-opacity whitespace-nowrap z-20",
+                             textClass
+                           )}>
+                             {zone.name} ({zone.density}%)
+                           </span>
+                         </div>
+                       </AdvancedMarker>
+                     );
+                   })}
+                 </Map>
+               </APIProvider>
              </div>
              
-             <div className="absolute bottom-12 right-12 flex flex-col items-center z-10 w-28 pointer-events-none">
-               <div className="relative">
-                 <div className={`w-3 h-3 rounded-full absolute -top-1 -left-1 opacity-60 animate-ping ${concessionD?.status === 'critical' ? 'bg-rose-500' : concessionD?.status === 'high' ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{animationDelay: '1s'}}></div>
-                 <div className={`w-3 h-3 rounded-full relative ${concessionD?.status === 'critical' ? 'bg-rose-500' : concessionD?.status === 'high' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-               </div>
-               <span className={`text-[11px] mt-1.5 font-bold px-2 py-0.5 rounded shadow-sm text-center border backdrop-blur-md ${concessionD?.status === 'critical' ? 'bg-rose-950/80 text-rose-300 border-rose-500/50' : concessionD?.status === 'high' ? 'bg-amber-950/80 text-amber-300 border-amber-500/50' : 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50'}`}>Concession D ({concessionD?.density}%)</span>
-             </div>
+             {/* Dark overlay for extra contrast blending over the map */}
+             <div className="absolute inset-0 pointer-events-none mix-blend-multiply border border-white/5 rounded-xl shadow-inner bg-neutral-950/20"></div>
 
              {/* Details Popup */}
              {activeZone && (
@@ -225,37 +247,49 @@ function WaitTimesCard({ waitTimes }) {
   );
 }
 
-function ConciergeCard() {
+function ConciergeCard({ waitTimes, heatmapData }) {
   const [messages, setMessages] = useState([
     { id: 1, text: "Hi there! I'm the VenueFlow AI Concierge. How can I help you navigate Stadium X?", sender: "ai" }
   ]);
   const [inputText, setInputText] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!inputText.trim()) return;
 
     const userMsg = { id: Date.now(), text: inputText, sender: "user" };
     setMessages(prev => [...prev, userMsg]);
     setInputText("");
+    setIsTyping(true);
 
-    // AI Logic Simulation
-    setTimeout(() => {
-      let aiText = "I'm not sure about that. Try asking about restrooms, food, or merch!";
-      const lowerInput = inputText.toLowerCase();
+    try {
+      const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || "dummy_key" });
       
-      if (lowerInput.includes('restroom') || lowerInput.includes('bathroom') || lowerInput.includes('toilet')) {
-        aiText = "The nearest restroom is the North Restroom. The current wait time is around 2 minutes.";
-      } else if (lowerInput.includes('merch') || lowerInput.includes('shop') || lowerInput.includes('store')) {
-         aiText = "The nearest open merch stand is located at Section 114. Wait time is under 3 minutes.";
-      } else if (lowerInput.includes('food') || lowerInput.includes('snack') || lowerInput.includes('eat') || lowerInput.includes('concession')) {
-         aiText = "The Main Concessions stand is closest, but it's quite busy (12 min wait). I recommend Concession D for a shorter wait.";
-      } else if (lowerInput.includes('exit') || lowerInput.includes('leave')) {
-         aiText = "The fastest exit from your current location is Exit Gate East. Wait time is 5 minutes.";
-      }
+      const waitTimesStr = waitTimes ? waitTimes.map(w => `${w.label}: ${w.time} min`).join(', ') : '';
+      const heatmapStr = heatmapData ? heatmapData.map(h => `${h.name}: ${h.density}% (${h.status})`).join(', ') : '';
 
-      const aiMsg = { id: Date.now() + 1, text: aiText, sender: "ai" };
+      const systemInstruction = `You are a VenueFlow AI assistant for a large stadium. You have access to real-time data: 
+Wait Times: [${waitTimesStr}]
+Crowd Density: [${heatmapStr}]. 
+Use this data to provide specific routing advice and answer facility questions accurately.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-1.5-flash',
+        contents: inputText,
+        config: {
+          systemInstruction: systemInstruction,
+        }
+      });
+      
+      const aiMsg = { id: Date.now() + 1, text: response.text, sender: "ai" };
       setMessages(prev => [...prev, aiMsg]);
-    }, 800);
+    } catch (error) {
+      console.error("Gemini API error:", error);
+      const errorMsg = { id: Date.now() + 1, text: "Sorry, I'm having trouble connecting to my knowledge base right now.", sender: "ai" };
+      setMessages(prev => [...prev, errorMsg]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   return (
@@ -289,6 +323,19 @@ function ConciergeCard() {
                {msg.text}
              </motion.div>
            ))}
+           {isTyping && (
+             <motion.div 
+               initial={{ opacity: 0, y: 10 }}
+               animate={{ opacity: 1, y: 0 }}
+               className="self-start bg-purple-500/10 border border-purple-500/20 text-neutral-100 p-3 rounded-2xl rounded-tl-sm shadow-[0_0_15px_rgba(168,85,247,0.15)] flex items-center"
+             >
+               <div className="flex gap-1.5 px-1 py-1">
+                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1.5, delay: 0 }} className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.8)]" />
+                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1.5, delay: 0.3 }} className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.8)]" />
+                 <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1.5, delay: 0.6 }} className="w-2 h-2 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.8)]" />
+               </div>
+             </motion.div>
+           )}
         </div>
         
         {/* Input */}
@@ -300,12 +347,14 @@ function ConciergeCard() {
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder="Ask AI..." 
             aria-label="Ask the AI Event Concierge a question"
-            className="w-full bg-neutral-950/80 border border-neutral-700/80 rounded-xl py-3.5 pl-4 pr-12 text-sm text-white font-medium focus:outline-none focus:border-purple-500/50 focus:ring-2 focus:ring-purple-500/50 transition-all placeholder:text-neutral-500 shadow-sm"
+            disabled={isTyping}
+            className="w-full bg-neutral-950/80 border border-neutral-700/80 rounded-xl py-3.5 pl-4 pr-12 text-sm text-white font-medium focus:outline-none focus:border-purple-500/50 focus:ring-2 focus:ring-purple-500/50 transition-all placeholder:text-neutral-500 shadow-sm disabled:opacity-50"
           />
           <button 
             onClick={handleSend}
+            disabled={isTyping || !inputText.trim()}
             aria-label="Send message"
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-purple-600 text-white rounded-lg hover:bg-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:ring-offset-2 focus:ring-offset-neutral-900 transition-colors shadow-lg shadow-purple-900/20"
+            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-purple-600 text-white rounded-lg hover:bg-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:ring-offset-2 focus:ring-offset-neutral-900 transition-colors shadow-lg shadow-purple-900/20 disabled:opacity-50"
           >
             <Send className="w-4 h-4 ml-0.5" aria-hidden="true" />
           </button>
@@ -395,7 +444,7 @@ export default function App() {
         <main className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 auto-rows-[minmax(280px,auto)] gap-5 lg:gap-6">
           <HeatmapCard heatmapData={heatmapData} />
           <WaitTimesCard waitTimes={waitTimes} />
-          <ConciergeCard />
+          <ConciergeCard waitTimes={waitTimes} heatmapData={heatmapData} />
           <RoutingCard />
         </main>
       </div>
