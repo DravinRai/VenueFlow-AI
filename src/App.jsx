@@ -4,10 +4,8 @@ import { Clock, Map, Zap, Navigation, ArrowRight, MapPin, Send, X } from 'lucide
 import clsx from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
-// --- FIREBASE SYNC DEMONSTRATION ---
-// In a real environment, you would import db and onSnapshot:
-// import { db } from './firebase';
-// import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from './firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
 function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
@@ -48,34 +46,16 @@ function useVenueData() {
   ]);
 
   useEffect(() => {
-    // --- FIREBASE REALTIME SYNC (Commented out for mock data demo) ---
-    /*
     const unsubscribe = onSnapshot(collection(db, 'venue_live_stats'), (snapshot) => {
-      // In production, syncs from the 'venue_live_stats' collection
       const stats = snapshot.docs.map(doc => doc.data());
-      // 1. Process and update setWaitTimes(stats.waitTimes)
-      // 2. Process and update setHeatmapData(stats.heatmapData)
+      
+      stats.forEach(stat => {
+        if (stat.waitTimes) setWaitTimes(stat.waitTimes);
+        if (stat.heatmapData) setHeatmapData(stat.heatmapData);
+      });
     });
-    // return () => unsubscribe();
-    */
 
-    const interval = setInterval(() => {
-      setWaitTimes(prev => prev.map(item => {
-        const diff = Math.floor(Math.random() * 5) - 2; // Change between -2 and 2
-        let newTime = Math.max(0, item.time + diff);
-        let newTrend = diff > 0 ? 'up' : diff < 0 ? 'down' : 'stable';
-        return { ...item, time: newTime, trend: newTrend };
-      }));
-
-      setHeatmapData(prev => prev.map(zone => {
-        const diff = Math.floor(Math.random() * 11) - 5; // Change between -5 and 5
-        let newDensity = Math.max(10, Math.min(150, zone.density + diff));
-        let newStatus = newDensity > 100 ? 'critical' : newDensity > 70 ? 'high' : 'normal';
-        return { ...zone, density: newDensity, status: newStatus };
-      }));
-    }, 5000);
-
-    return () => clearInterval(interval);
+    return () => unsubscribe();
   }, []);
 
   return { waitTimes, heatmapData };
