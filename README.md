@@ -1,16 +1,70 @@
-# React + Vite
+# VenueFlow AI Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+VenueFlow AI is a high-end, dynamic React dashboard providing real-time stadium analytics, including live crowd heatmaps, smart wait times, and an AI event concierge. 
 
-Currently, two official plugins are available:
+## Features
+- **Live Crowd Heatmap**: Real-time stadium density visualization (Google Maps Integration available).
+- **Smart Wait Times**: Real-time updates for venue facility wait times.
+- **AI Event Concierge**: A virtual assistant helping users navigate the stadium.
+- **Firebase Realtime Sync**: Ready for integration with Firestore `venue_live_stats` collections to stream live venue metrics.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Running Locally
 
-## React Compiler
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Start the Vite development server:
+   ```bash
+   npm run dev
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Firebase Database Setup
 
-## Expanding the ESLint configuration
+A `firebase.js` configuration file is included in `src/`.
+To fully enable real-time tracking:
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/).
+2. Add a Firestore database and start it in production mode.
+3. Update the `firebaseConfig` object in `src/firebase.js` with your keys.
+4. Create a Firestore collection named `venue_live_stats`. The application is pre-configured to sync data from this collection (currently mocked for demonstration purposes).
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Deploying to Google Cloud Run
+
+This application is ready to be securely and scalably deployed to **Google Cloud Run** using the provided `Dockerfile`.
+
+### Prerequisites
+- Install the [Google Cloud SDK](https://cloud.google.com/sdk/docs/install) (`gcloud`).
+- A Google Cloud Project with billing enabled.
+- Enable the Cloud Run and Container Registry/Artifact Registry APIs in your GCP project.
+
+### Deployment Steps
+
+1. **Authenticate with Google Cloud:**
+   ```bash
+   gcloud auth login
+   gcloud config set project YOUR_GOOGLE_CLOUD_PROJECT_ID
+   ```
+
+2. **Build and Submit the Docker Image:**
+   Submit your build to Google Cloud Build. This creates your Docker image and stores it in the Container Registry (GCR):
+   ```bash
+   gcloud builds submit --tag gcr.io/YOUR_GOOGLE_CLOUD_PROJECT_ID/venueflow-dashboard
+   ```
+
+3. **Deploy to Cloud Run:**
+   You can deploy directly using the `gcloud run deploy` command:
+   ```bash
+   gcloud run deploy venueflow-dashboard \
+     --image gcr.io/YOUR_GOOGLE_CLOUD_PROJECT_ID/venueflow-dashboard \
+     --platform managed \
+     --region us-central1 \
+     --allow-unauthenticated
+   ```
+
+   *Alternatively, using the provided `cloud-run.yaml`:*
+   Update the `image` field in `cloud-run.yaml` with your actual project ID, then run:
+   ```bash
+   gcloud run services replace cloud-run.yaml
+   ```
+
+Once deployed, Google Cloud Run will provide you with a public HTTP URL to access your live dashboard!
